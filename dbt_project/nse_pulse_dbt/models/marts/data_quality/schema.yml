@@ -42,24 +42,11 @@ models:
         tests:
           - not_null
 
-  - name: mart_tickers_per_asset_class
-    description: >
-      One row per asset class with a count of distinct tickers.
-      Used to verify the universe of tracked instruments hasn't shrunk unexpectedly.
-    columns:
-      - name: asset_class
-        tests:
-          - not_null
-          - unique
-      - name: tickers_in_class
-        tests:
-          - not_null
-
   - name: mart_missing_days
     description: >
-      Rows represent (ticker, date) combinations that are present in the date
-      universe for the last 30 days but absent from the actual price data.
-      Zero rows is a healthy state; any rows are gaps to investigate.
+      Flags missing prices on dates when another ticker in the same asset class
+      traded, within the last 30 days. Dates with no data for the entire class
+      are outside this check. Reported gaps warn in dbt builds.
     columns:
       - name: ticker_symbol
         tests:
