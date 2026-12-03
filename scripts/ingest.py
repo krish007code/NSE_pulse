@@ -67,13 +67,14 @@ def data_from_yfinance(time):
         )
         temp.append(df)
 
-    if temp:
-        df = pl.concat(temp)
-    else:
-        logger.warning("temp is empty")
+    if not temp:
+        logger.warning("No price data returned for the configured tickers")
+        return None
+
+    df = pl.concat(temp)
 
     logger.info(f"data got {df.shape}")
-    return df if temp else None
+    return df
 
 
 def one_time_load():

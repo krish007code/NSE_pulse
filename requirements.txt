@@ -4,10 +4,9 @@ minio
 clickhouse-connect
 python-dotenv
 tqdm
-pathlib
 loguru
 atproto
 vaderSentiment
 psutil
-python-dotenv
 rich
+pyarrow

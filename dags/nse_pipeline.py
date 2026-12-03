@@ -17,18 +17,18 @@ def nse_pipeline():
         sys.path.append("/opt/airflow/scripts")
         from upload_minio import daily
 
-        daily()
+        return daily()
 
     @task
-    def load():
+    def load(object_name):
         import sys
 
         sys.path.append("/opt/airflow/scripts")
         from load_clickhouse import everyday
 
-        everyday()
+        everyday(object_name)
 
-    upload() >> load()
+    load(upload())
 
 
 nse_pipeline()

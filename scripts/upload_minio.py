@@ -75,10 +75,14 @@ def upload_dataframe_to_minio(df, object_name, host):
 def daily():
     logger.info("started daily")
     object_name = f"{config.get('data', 'daily')}_{now}.parquet"
-    host = get_working_host("localhost:9000")
+    host = get_working_host("minio:9000")
     ensure_bucket_exists(host)
-    upload_dataframe_to_minio(daily_load(), object_name=object_name, host=host)
-    logger.info("finish started")
+    prices = daily_load()
+    if prices is None or prices.is_empty():
+        raise ValueError("No daily prices received from yfinance")
+    upload_dataframe_to_minio(prices, object_name=object_name, host=host)
+    logger.info("Uploaded daily prices to {}", object_name)
+    return object_name
 
 
 def one_time():

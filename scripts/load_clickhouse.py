@@ -49,29 +49,33 @@ def get_clickhouse_client(host: str):
     )
 
 
+def ensure_stock_table(client):
+    client.command(f"""
+        CREATE TABLE IF NOT EXISTS {stock_table} (
+            Date DateTime64(3, 'UTC'),
+            Open Float64,
+            High Float64,
+            Low Float64,
+            Close Float64,
+            Volume Int64,
+            ticker String,
+            asset_class String
+        ) ENGINE = ReplacingMergeTree()
+        ORDER BY (ticker, Date)
+    """)
+
+
 def once():
     """Load historical stock data."""
     logger.info("Started historical stock load")
 
     file_name = config.get("data", "historical") + ".parquet"
-    client = get_clickhouse_client("localhost")
+    client = get_clickhouse_client("clickhouse")
 
     try:
         client.command(f"CREATE DATABASE IF NOT EXISTS {database}")
 
-        client.command(f"""
-            CREATE TABLE IF NOT EXISTS {stock_table} (
-                Date DateTime64(3, 'UTC'),
-                Open Float64,
-                High Float64,
-                Low Float64,
-                Close Float64,
-                Volume Int64,
-                ticker String,
-                asset_class String
-            ) ENGINE = ReplacingMergeTree()
-            ORDER BY (ticker, Date)
-        """)
+        ensure_stock_table(client)
 
         client.command(f"""
             INSERT INTO {stock_table}
@@ -103,14 +107,16 @@ def once():
         client.close()
 
 
-def everyday():
+def everyday(object_name=None):
     """Load daily stock data. Intended for Airflow."""
     logger.info("Started daily stock load")
 
-    file_name = config.get("data", "daily") + ".parquet"
+    file_name = object_name or f"{config.get('data', 'daily')}_{now}.parquet"
     client = get_clickhouse_client("clickhouse")
 
     try:
+        client.command(f"CREATE DATABASE IF NOT EXISTS {database}")
+        ensure_stock_table(client)
         client.command(f"""
             INSERT INTO {stock_table}
             SELECT
@@ -149,7 +155,7 @@ def bluesky_once():
         f"bluesky/"
         f"{config.get('data', 'bluesky_scored_historical')}_{now}.parquet"
     )
-    client = get_clickhouse_client("localhost")
+    client = get_clickhouse_client("clickhouse")
 
     try:
         client.command(f"CREATE DATABASE IF NOT EXISTS {database}")

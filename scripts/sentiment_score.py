@@ -139,7 +139,7 @@ def once() -> None:
         f"bluesky/{config.get('data', 'bluesky_scored_historical')}_{now}.parquet"
     )
 
-    score_and_upload(source, dest, host="localhost:9000")
+    score_and_upload(source, dest, host="minio:9000")
     logger.info("Finished historical sentiment scoring")
 
 

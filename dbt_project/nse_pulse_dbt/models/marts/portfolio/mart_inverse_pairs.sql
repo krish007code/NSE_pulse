@@ -13,6 +13,6 @@ from returns a
 inner join returns b on a.trade_date = b.trade_date
 where a.ticker_symbol < b.ticker_symbol
 group by ticker_a, ticker_b
-having isfinite(correlation) and correlation < 0
+having isFinite(correlation) and correlation < 0
 order by correlation asc
 limit 10

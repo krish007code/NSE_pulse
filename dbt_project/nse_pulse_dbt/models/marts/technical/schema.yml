@@ -71,10 +71,7 @@ models:
 
   - name: mart_52wk_low
     description: >
-      Intended to show tickers that hit a 52-week low within the last 30 days.
-      NOTE — this model has a known bug: the window uses MAX() instead of MIN(),
-      so it currently produces 52-week HIGH hits, not lows. Tests reflect the
-      actual (buggy) behaviour to make the bug visible, not to endorse it.
+      Tickers that hit a 52-week low within the last 30 days.
     columns:
       - name: ticker_symbol
         tests:

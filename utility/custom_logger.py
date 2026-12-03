@@ -1,4 +1,5 @@
 from loguru import logger
+import os
 import sys
 from pathlib import Path
 
@@ -15,7 +16,7 @@ def setup_logger(log_dir: Path):
     )
 
     logger.add(
-        log_dir / "nse_pulse.log",
+        Path(os.environ.get("NSE_PULSE_LOG_DIR", log_dir)) / "nse_pulse.log",
         format=log_format,
         level="TRACE",
         rotation="10 MB",
