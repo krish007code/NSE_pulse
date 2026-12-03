@@ -1,10 +1,11 @@
 import os
+from pathlib import Path
 import psutil
 from dotenv import load_dotenv
 from rich.console import Console
 from rich.table import Table
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 console = Console()
 
 services = [
@@ -13,7 +14,6 @@ services = [
     ("ClickHouse Native", "CLICKHOUSE_NATIVE_PORT", 9005),
     ("MinIO API", "MINIO_API_PORT", 9000),
     ("MinIO Console", "MINIO_CONSOLE_PORT", 9001),
-    ("FastAPI", "FASTAPI_PORT", 8000),
     ("Airflow", "AIRFLOW_PORT", 8080),
     ("Metabase", "METABASE_PORT", 3000),
 ]

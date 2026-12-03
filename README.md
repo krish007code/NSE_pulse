@@ -19,7 +19,7 @@
 - Pulls posts from **Bluesky** (chosen after X/Twitter and Reddit API access proved gated) mentioning tracked tickers.
 - Scores each post with **VADER** sentiment analysis and lands it in a bronze layer on **MinIO**.
 - Loads bronze data into **ClickHouse**, then builds a **62-model dbt project** — staging → intermediate → marts — covering technicals, volatility, returns, portfolio/relative-value analytics, and data-quality checks, plus a daily sentiment index per ticker.
-- All orchestrated with a single daily **Apache Airflow** DAG, served via a **FastAPI** backend.
+- The daily Airflow DAG uploads market prices to MinIO and loads them into ClickHouse. Bluesky ingestion and dbt run separately.
 
 ---
 
@@ -27,7 +27,7 @@
 
 Each piece was picked for a reason, not just to pad a resume:
 
-- **Airflow** — orchestrates ingestion, sentiment scoring, and loading as a single daily DAG with retry/failure handling, which cron scripts don't give you for free.
+- **Airflow** schedules the daily price upload and starts the ClickHouse load after the upload succeeds.
 - **yfinance** — free, reliable OHLC source across equities, commodities, and crypto, no paid API key needed to get the project running.
 - **Bluesky** — the only major microblogging platform with an open, unrestricted API left after X and Reddit gated theirs; the sentiment layer needed *some* live social feed.
 - **VADER** — a lightweight, rule-based sentiment scorer built specifically for short, informal social text. No GPU, no training data, no model drift to manage — appropriate for a data-engineering pipeline where sentiment scoring is one stage, not the focus of the project.
@@ -35,7 +35,6 @@ Each piece was picked for a reason, not just to pad a resume:
 - **ClickHouse** — columnar OLAP store built for fast time-series aggregation; also used here via `ReplacingMergeTree` for engine-level deduplication (see the dbt section below for a real bug this surfaced).
 - **dbt** — turns raw bronze data into 62 tested, documented staging/intermediate/mart models instead of ad-hoc SQL scripts.
 - **uv** — fast, reproducible Python dependency management for the ingestion/scoring scripts.
-- **FastAPI** — serves the resulting sentiment index / query layer.
 
 ---
 
@@ -53,10 +52,10 @@ Bluesky posts ──► VADER scoring ──► MinIO (bronze)
         dbt: staging → intermediate → marts (62 models, 294 tests)
                                   │
                                   ▼
-                         FastAPI backend
+                         Metabase dashboards
 ```
 
-Ingestion, sentiment scoring, and loading are orchestrated as a single daily **Airflow DAG** (`nse_pipeline`) defined in `dags/nse_pipeline.py`.
+The `nse_pipeline` DAG in `dags/nse_pipeline.py` schedules the price ingestion path.
 
 ---
 
@@ -92,7 +91,7 @@ Ingestion, sentiment scoring, and loading are orchestrated as a single daily **A
 | `mart_death_cross` | Dates where a ticker's 7-day MA crossed below its 30-day MA — a bearish momentum signal. |
 | `mart_above_30d_avg` | Most recent day per ticker where close was above its 30-day MA — a simple trend filter. |
 | `mart_52wk_high` | Tickers whose close matched their rolling 52-week high within the last 30 days. |
-| `mart_52wk_low` | Tickers whose close matched their rolling 52-week low within the last 30 days. *(See bug note in test section.)* |
+| `mart_52wk_low` | Tickers whose close matched their rolling 52-week low within the last 30 days. |
 | `mart_gap_up` | All days a ticker opened more than 2% above the prior close. |
 | `mart_gap_down` | All days a ticker opened more than 2% below the prior close. |
 | `mart_volume_unusual` | Latest 10-day vs 60-day volume ratio per ticker — flags tickers with unusually elevated recent activity. |
@@ -199,7 +198,6 @@ Full test breakdown (162 generic schema tests, 75+ singular SQL tests) is in `mo
 | Package mgmt    | uv                            |
 | Storage         | MinIO (bronze), ClickHouse    |
 | Modeling        | dbt Core (62 models, 294 tests)|
-| API             | FastAPI                       |
 | Infra           | Docker / Docker Compose       |
 
 ---
@@ -208,7 +206,6 @@ Full test breakdown (162 generic schema tests, 75+ singular SQL tests) is in `mo
 
 ```
 ├── Assets/          # Excalidraw architecture and design diagrams
-├── backend/         # FastAPI service
 ├── dags/            # Airflow DAGs
 ├── dbt_project/     # dbt staging + intermediate + mart models (62 models, 294 tests)
 ├── scripts/         # Ingestion / sentiment scoring scripts (run via uv)
@@ -216,7 +213,6 @@ Full test breakdown (162 generic schema tests, 75+ singular SQL tests) is in `mo
 ├── docker-compose.yaml
 ├── dockerfile.airflow
 ├── dockerfile.dbt
-├── dockerfile.fastapi
 └── .env.example     # Copy to .env and fill in your own credentials
 ```
 
@@ -234,24 +230,31 @@ cp .env.example .env   # fill in your own credentials — never commit .env
 
 ### 2. Generate an Airflow Fernet key
 
-Airflow needs this to encrypt connection secrets in its metadata DB. Generate one and paste it into `.env` as `AIRFLOW__CORE__FERNET_KEY`:
+Airflow needs this to encrypt connection secrets in its metadata DB. Generate one and paste it into `.env` as `FERNET_KEY`:
 
 ```bash
-python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+python3 -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
 ```
 
-### 3. Bring up the stack
+### 3. Check host ports and bring up the stack
+
+The host-side port checker uses `psutil`, `rich`, and `python-dotenv`. It reads the repository's `.env` from any working directory.
 
 ```bash
-docker compose up -d
+python3 -m venv .venv
+.venv/bin/python -m pip install psutil rich python-dotenv
+.venv/bin/python scripts/check_ports.py
 ```
 
-This starts Airflow (webserver + scheduler), the dbt runner, ClickHouse, MinIO, and the FastAPI backend as defined in `docker-compose.yaml`.
+```bash
+docker compose up -d --build
+```
+
+This starts Postgres, Airflow 2.9.2, the dbt runner, ClickHouse, MinIO, and Metabase. Docker supplies Airflow and its Python 3.12 runtime.
 
 | Service             | URL                              |
 | ------------------- | -------------------------------- |
 | Airflow webserver   | http://localhost:8080            |
-| FastAPI docs        | http://localhost:8000/docs       |
 | ClickHouse HTTP     | http://localhost:8123            |
 | MinIO console       | http://localhost:9001            |
 | Metabase            | http://localhost:3000            |
@@ -280,10 +283,23 @@ uv run scripts/load_clickhouse.py # loads bronze data from MinIO into ClickHouse
 dbt is not triggered by the Airflow DAG — run it manually inside the dbt container:
 
 ```bash
-docker exec -it dbt bash
-dbt run
-dbt test
+docker compose exec -w /dbt/nse_pulse_dbt dbt dbt run --profiles-dir .
+docker compose exec -w /dbt/nse_pulse_dbt dbt dbt test --profiles-dir .
 ```
+
+---
+
+## Troubleshooting host ports
+
+If the checker reports **IN USE**, identify the listener before stopping it. You can also choose a different host port in `.env`. These examples use port 9000.
+
+| System | Find the process | Stop the identified process |
+| --- | --- | --- |
+| Linux | `sudo lsof -nP -iTCP:9000 -sTCP:LISTEN` | `sudo kill <PID>` |
+| Windows Command Prompt | `netstat -ano \| findstr :9000` | `taskkill /PID <PID>` |
+| Windows PowerShell | `Get-NetTCPConnection -LocalPort 9000 -State Listen` | `Stop-Process -Id <PID>` |
+
+If a process will not exit normally, the force options are `kill -9 <PID>`, `taskkill /PID <PID> /F`, and `Stop-Process -Id <PID> -Force`, respectively.
 
 ---
 

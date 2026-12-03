@@ -7,10 +7,6 @@ models:
       post counts, total post volume, and total engagement.
       Grain is (ticker_symbol, sentiment_date).
 
-      ⚠️  KNOWN BUG: The model's GROUP BY references `ticker` instead of `ticker_symbol`.
-      In ClickHouse this will raise a "Missing columns: ticker" error at runtime.
-      The test below will fail with a compilation/runtime error until the bug is fixed.
-      Do NOT add a `unique` test on the grain until the model itself is fixed.
     columns:
       - name: ticker_symbol
         tests:
@@ -24,3 +20,6 @@ models:
       - name: post_volume
         tests:
           - not_null
+    tests:
+      - unique:
+          column_name: "concat(ticker_symbol, '|', toString(sentiment_date))"

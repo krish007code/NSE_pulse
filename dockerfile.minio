@@ -2,7 +2,7 @@ FROM golang:1.24-alpine AS builder
 
 WORKDIR /build
 RUN apk add --no-cache git make
-RUN git clone https://github.com/minio/minio.git .
+RUN git clone --branch RELEASE.2025-10-15T17-29-55Z --depth 1 https://github.com/minio/minio.git .
 RUN CGO_ENABLED=0 go build -o /build/minio
 
 FROM alpine:latest
