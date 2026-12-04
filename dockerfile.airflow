@@ -6,5 +6,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir "apache-airflow==2.9.2" -r requirements.txt
 
 USER airflow
-RUN python -m venv /opt/airflow/dbt-venv \
- && /opt/airflow/dbt-venv/bin/pip install --no-cache-dir dbt-clickhouse==1.9.3
+RUN --mount=type=cache,target=/home/airflow/.cache/pip,uid=50000,gid=0 \
+    python -m venv /opt/airflow/dbt-venv \
+ && /opt/airflow/dbt-venv/bin/pip install --timeout 60 --upgrade pip \
+ && /opt/airflow/dbt-venv/bin/pip install --timeout 60 dbt-clickhouse==1.9.3
