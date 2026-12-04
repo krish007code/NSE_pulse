@@ -1,21 +1,28 @@
-with
-    p as (select * from {{ ref("stg_raw_nse__daily_prices") }}),
-    max_date_cte as (select max(trade_date) as max_date from p),
-    dates as (
-        select distinct trade_date
-        from p
-        where trade_date >= (select max_date from max_date_cte) - interval 30 day
-    ),
-    tickers as (select distinct ticker_symbol from p),
-    expected as (
-        select t.ticker_symbol, d.trade_date from tickers t cross join dates d
-    ),
-    actual as (
-        select ticker_symbol, trade_date
-        from p
-        where trade_date >= (select max_date from max_date_cte) - interval 30 day
-    )
-select e.ticker_symbol, e.trade_date as missing_date
-from expected e
-left join actual a on a.ticker_symbol = e.ticker_symbol and a.trade_date = e.trade_date
-where a.ticker_symbol is null
+with prices as (
+    select ticker_symbol, asset_class, trade_date
+    from {{ ref('stg_raw_nse__daily_prices') }}
+),
+
+recent_prices as (
+    select *
+    from prices
+    where trade_date >= (select max(trade_date) from prices) - interval 30 day
+),
+
+class_dates as (
+    select distinct asset_class, trade_date
+    from recent_prices
+),
+
+tickers as (
+    select distinct ticker_symbol, asset_class
+    from prices
+)
+
+select tickers.ticker_symbol as ticker_symbol, class_dates.trade_date as missing_date
+from tickers
+inner join class_dates on tickers.asset_class = class_dates.asset_class
+left anti join recent_prices as actual
+    on tickers.ticker_symbol = actual.ticker_symbol
+    and tickers.asset_class = actual.asset_class
+    and class_dates.trade_date = actual.trade_date
