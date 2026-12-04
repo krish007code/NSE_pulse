@@ -4,3 +4,7 @@ WORKDIR /opt/airflow/
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir "apache-airflow==2.9.2" -r requirements.txt
+
+USER airflow
+RUN python -m venv /opt/airflow/dbt-venv \
+ && /opt/airflow/dbt-venv/bin/pip install --no-cache-dir dbt-clickhouse==1.9.3
