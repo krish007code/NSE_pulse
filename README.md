@@ -17,7 +17,7 @@
 - Pulls posts from **Bluesky** (chosen after X/Twitter and Reddit API access proved gated) mentioning tracked tickers.
 - Scores each post with **VADER** sentiment analysis and lands it in a bronze layer on **MinIO**.
 - Loads bronze data into **ClickHouse**, then builds a **30-model dbt project** — staging → intermediate → marts — covering technicals, volatility, returns, portfolio/relative-value analytics, and data-quality checks, plus a daily sentiment index per ticker.
-- The daily Airflow DAG uploads market prices to MinIO and loads them into ClickHouse. Bluesky ingestion and dbt run separately.
+- The daily Airflow DAG fetches market prices, uploads them to MinIO, loads ClickHouse, and runs dbt models and tests. Bluesky ingestion runs separately.
 
 ---
 
@@ -53,7 +53,7 @@ Bluesky posts ──► VADER scoring ──► MinIO (bronze)
                          Metabase dashboards
 ```
 
-The `nse_pipeline` DAG in `dags/nse_pipeline.py` schedules the price ingestion path.
+The `nse_pipeline` DAG runs `upload → load → dbt_run → dbt_test`. Each task retries twice with five minutes between attempts.
 
 ---
 
@@ -167,7 +167,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 
 ### 5. Run the ingestion scripts
 
-> **For daily runs, skip this step** — the `nse_pipeline` DAG runs these automatically every day. Trigger it from the Airflow UI at http://localhost:8080 or wait for the `@daily` schedule.
+> **For daily runs, skip this step** — the `nse_pipeline` DAG loads prices and runs dbt every day. Trigger it from the Airflow UI at http://localhost:8080 or wait for the `@daily` schedule.
 
 For a **one-time historical load**, run manually:
 
@@ -176,9 +176,9 @@ uv run scripts/upload_minio.py    # pulls price + Bluesky data, scores sentiment
 uv run scripts/load_clickhouse.py # loads bronze data from MinIO into ClickHouse
 ```
 
-### 6. Run dbt models and tests
+### 6. Run dbt manually when needed
 
-Run dbt manually inside its container. Load historical prices before running the full test suite. The return and risk marts need more than one price observation per ticker.
+Airflow runs dbt after the daily price load. To rebuild or test independently, use the separate dbt container. Load historical prices before running the full test suite. The return and risk marts need more than one price observation per ticker.
 
 ```bash
 docker compose exec -w /dbt/nse_pulse_dbt dbt dbt run --profiles-dir .
