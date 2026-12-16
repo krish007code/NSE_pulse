@@ -159,4 +159,4 @@ If a port is in use, identify the process before stopping it or choose another p
 | [`docs/`](docs) | Generated dbt documentation for GitHub Pages |
 | [`config.ini`](config.ini) | Ticker universe and storage settings |
 
-Built by **Kavyansh** as part of work supervised by Dr. Sandeep Kumar at BML Munjal University. [GitHub profile](https://github.com/krish007code)
+Built by **Kavyansh** as part of work supervised by [Dr. Ankit Dwivedi](https://www.linkedin.com/in/ankit-dwivedi-a61312132/) at BML Munjal University. [GitHub profile](https://github.com/krish007code)
